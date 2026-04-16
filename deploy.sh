@@ -46,6 +46,9 @@ ssh "$PI" "
   .venv/bin/pip install -q -r requirements.txt
 "
 
+echo "==> Registering backup cron job..."
+ssh "$PI" "chmod +x $REMOTE_DIR/backup-db.sh && (crontab -l 2>/dev/null | grep -v backup-db.sh; echo '0 2 * * * $REMOTE_DIR/backup-db.sh >> $REMOTE_DIR/backup.log 2>&1') | crontab -"
+
 echo "==> Installing systemd service..."
 ssh "$PI" "sudo cp $REMOTE_DIR/systemd/visual-memory.service /etc/systemd/system/$SERVICE.service && sudo systemctl daemon-reload"
 
