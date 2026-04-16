@@ -4,10 +4,10 @@ After=network.target
 
 [Service]
 Type=simple
-User=pi
-WorkingDirectory=/opt/visual-memory
-EnvironmentFile=/opt/visual-memory/.env
-ExecStart=/opt/visual-memory/run.sh
+User=alessio
+WorkingDirectory=/home/alessio/visual-memory
+EnvironmentFile=/home/alessio/visual-memory/.env
+ExecStart=/home/alessio/visual-memory/run.sh
 Restart=on-failure
 RestartSec=5
 
