@@ -175,7 +175,7 @@ const NoteWidget = defineComponent({
     const editing = ref(false);
     const draft = ref(props.widget.payload.text || "");
     const save = async () => {
-      await api.patchWidget(props.widget.id, { payload: { text: draft.value } });
+      await api.patchWidget(props.widget.id, { payload: { ...props.widget.payload, text: draft.value } });
       editing.value = false;
       emit("update");
     };
@@ -275,7 +275,7 @@ const DateReminderWidget = defineComponent({
     const save = async () => {
       date.value = draftDate.value;
       await api.patchWidget(props.widget.id, {
-        payload: { label: draftLabel.value, date: draftDate.value },
+        payload: { ...props.widget.payload, label: draftLabel.value, date: draftDate.value },
       });
       editing.value = false;
       emit("update");
@@ -338,7 +338,7 @@ const LocationWidget = defineComponent({
         );
         await api.patchWidget(props.widget.id, {
           payload: {
-            label: label.value,
+            ...props.widget.payload,
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
             captured_at: new Date().toISOString(),
@@ -383,11 +383,52 @@ const WidgetHost = defineComponent({
   components: { NoteWidget, CounterWidget, DateReminderWidget, LocationWidget },
   props: { widget: Object },
   emits: ["delete", "update"],
+  setup(props, { emit }) {
+    const editingTitle = ref(false);
+    const draftTitle = ref(props.widget.payload.title || "");
+
+    const saveTitle = async () => {
+      await api.patchWidget(props.widget.id, {
+        payload: { ...props.widget.payload, title: draftTitle.value },
+      });
+      editingTitle.value = false;
+      emit("update");
+    };
+
+    const startEditTitle = () => {
+      draftTitle.value = props.widget.payload.title || "";
+      editingTitle.value = true;
+    };
+
+    const onTitleKeydown = (e) => {
+      if (e.key === "Enter") saveTitle();
+      if (e.key === "Escape") editingTitle.value = false;
+    };
+
+    return { editingTitle, draftTitle, saveTitle, startEditTitle, onTitleKeydown };
+  },
   template: `
-    <NoteWidget         v-if="widget.type === 'NOTE'"           :widget="widget" @delete="$emit('delete')" @update="$emit('update')" />
-    <CounterWidget      v-else-if="widget.type === 'COUNTER'"   :widget="widget" @delete="$emit('delete')" @update="$emit('update')" />
-    <DateReminderWidget v-else-if="widget.type === 'DATE_REMINDER'" :widget="widget" @delete="$emit('delete')" @update="$emit('update')" />
-    <LocationWidget     v-else-if="widget.type === 'LOCATION'"  :widget="widget" @delete="$emit('delete')" @update="$emit('update')" />
+    <div class="widget-host">
+      <div class="widget__title-row">
+        <span v-if="!editingTitle"
+              class="widget__title"
+              :class="{ 'widget__title--empty': !widget.payload.title }"
+              @click="startEditTitle">
+          {{ widget.payload.title || 'Add title…' }}
+        </span>
+        <input v-else
+               v-model="draftTitle"
+               class="widget__title-input"
+               placeholder="Widget title…"
+               @blur="saveTitle"
+               @keydown="onTitleKeydown"
+               v-focus />
+      </div>
+      <NoteWidget         v-if="widget.type === 'NOTE'"               :widget="widget" @delete="$emit('delete')" @update="$emit('update')" />
+      <CounterWidget      v-else-if="widget.type === 'COUNTER'"       :widget="widget" @delete="$emit('delete')" @update="$emit('update')" />
+      <DateReminderWidget v-else-if="widget.type === 'DATE_REMINDER'" :widget="widget" @delete="$emit('delete')" @update="$emit('update')" />
+      <LocationWidget     v-else-if="widget.type === 'LOCATION'"      :widget="widget" @delete="$emit('delete')" @update="$emit('update')" />
+    </div>
   `,
 });
 
@@ -399,11 +440,12 @@ const GroupTree = defineComponent({
   props: {
     nodes: Array,
     activeId: { type: [Number, null], default: null },
+    root: { type: Boolean, default: false },
   },
   emits: ["select"],
   template: `
     <div class="group-tree">
-      <div
+      <div v-if="root"
         class="group-tree__node"
         :class="{ 'group-tree__node--active': activeId === null }"
         @click="$emit('select', null)"
@@ -432,6 +474,32 @@ const GroupTree = defineComponent({
  *  Screens
  * ========================================================= */
 
+function findGroupNode(id, nodes) {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    if (n.children?.length) {
+      const found = findGroupNode(id, n.children);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function subtreeIds(node) {
+  const ids = new Set();
+  (function walk(n) { ids.add(n.id); n.children?.forEach(walk); })(node);
+  return ids;
+}
+
+function tileSizeClass(tile) {
+  // stable pseudo-random from id — same tile always gets same size
+  const seed = (tile.kind === 'group' ? tile.id : tile.id + 9973) * 2654435761;
+  const h = Math.abs(seed ^ (seed >>> 16)) % 20;
+  if (h < 7)  return 'tile--wide';  // 35%
+  if (h < 12) return 'tile--tall';  // 25%
+  return '';                         // 40% square
+}
+
 const CatalogueScreen = defineComponent({
   components: { GroupTree },
   setup() {
@@ -439,9 +507,39 @@ const CatalogueScreen = defineComponent({
     const loading = ref(false);
     const drawerOpen = ref(false);
     const activeGroupId = computed(() => route.params.group_id ?? null);
-    const activeGroupName = computed(() =>
-      activeGroupId.value ? (store.groupsFlat.find(g => g.id === activeGroupId.value)?.name || "") : "All items"
-    );
+
+    const directChildren = computed(() => {
+      if (activeGroupId.value === null) return store.groups;
+      const node = findGroupNode(activeGroupId.value, store.groups);
+      return node?.children ?? [];
+    });
+
+    const isLeaf = computed(() => directChildren.value.length === 0);
+
+    const breadcrumb = computed(() => {
+      const crumbs = [];
+      if (activeGroupId.value === null) return crumbs;
+      let g = store.groupsFlat.find(x => x.id === activeGroupId.value);
+      while (g) {
+        crumbs.unshift({ id: g.id, name: g.name });
+        g = store.groupsFlat.find(x => x.id === g.parent_id);
+      }
+      return crumbs;
+    });
+
+    const tileData = computed(() => {
+      const tiles = [];
+      for (const g of directChildren.value) {
+        const node = findGroupNode(g.id, store.groups);
+        const ids = node ? subtreeIds(node) : new Set([g.id]);
+        const gItems = items.value.filter(i => ids.has(i.group_id));
+        tiles.push({ kind: 'group', id: g.id, href: '#/g/' + g.id, name: g.name, count: gItems.length, thumbnail: gItems[0]?.image_path ?? null });
+      }
+      for (const item of items.value.filter(i => i.group_id === activeGroupId.value)) {
+        tiles.push({ kind: 'item', id: item.id, href: '#/item/' + item.id, name: item.title, thumbnail: item.image_path });
+      }
+      return tiles;
+    });
 
     async function load() {
       loading.value = true;
@@ -462,40 +560,62 @@ const CatalogueScreen = defineComponent({
     onMounted(load);
     watch(() => route.params.group_id, load);
 
-    return { items, loading, drawerOpen, activeGroupId, activeGroupName, selectGroup, store };
+    return { items, loading, drawerOpen, activeGroupId, directChildren, isLeaf, breadcrumb, tileData, tileSizeClass, selectGroup, store };
   },
   template: `
     <div>
       <div class="row row--between" style="margin-bottom: var(--s-4)">
-        <div>
-          <div class="label">Scope</div>
-          <h1>{{ activeGroupName }}</h1>
+        <div class="tile-breadcrumb">
+          <a class="tile-breadcrumb__seg" href="#/">All</a>
+          <template v-for="seg in breadcrumb" :key="seg.id">
+            <span class="tile-breadcrumb__sep">›</span>
+            <a class="tile-breadcrumb__seg tile-breadcrumb__seg--active" :href="'#/g/' + seg.id">{{ seg.name }}</a>
+          </template>
         </div>
         <button class="icon-btn" @click="drawerOpen = true">☰</button>
       </div>
 
       <div v-if="loading" class="empty"><span class="spinner"></span> loading</div>
-      <div v-else-if="items.length === 0" class="empty">
-        <div class="empty__mark">∅</div>
-        <div>No items yet in this scope.</div>
-        <div style="margin-top: var(--s-4)">
-          <a href="#/add" class="btn btn--primary btn--chunky">Add first item</a>
-        </div>
-      </div>
 
-      <div v-else class="catalogue">
-        <a v-for="item in items" :key="item.id" class="card" :href="'#/item/' + item.id">
-          <img class="card__img" :src="'/images/' + item.image_path" :alt="item.title" />
-          <div class="card__meta">
-            <div class="card__title">{{ item.title }}</div>
+      <template v-else-if="!isLeaf">
+        <div class="tile-grid">
+          <a v-for="td in tileData" :key="td.kind + td.id"
+             class="tile"
+             :class="[tileSizeClass(td), { 'tile--item': td.kind === 'item' }]"
+             :href="td.href">
+            <img v-if="td.thumbnail" class="tile__bg" :src="'/images/' + td.thumbnail" />
+            <div class="tile__overlay"></div>
+            <div class="tile__name">{{ td.name }}</div>
+            <span v-if="td.kind === 'group'" class="tile__count" :class="{ 'tile__count--zero': td.count === 0 }">{{ td.count }}</span>
+          </a>
+        </div>
+      </template>
+
+      <template v-else-if="items.length === 0">
+        <div class="empty">
+          <div class="empty__mark">∅</div>
+          <div>No items yet in this scope.</div>
+          <div style="margin-top: var(--s-4)">
+            <a href="#/add" class="btn btn--primary btn--chunky">Add first item</a>
           </div>
-        </a>
-      </div>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="catalogue">
+          <a v-for="item in items" :key="item.id" class="card" :href="'#/item/' + item.id">
+            <img class="card__img" :src="'/images/' + item.image_path" :alt="item.title" />
+            <div class="card__meta">
+              <div class="card__title">{{ item.title }}</div>
+            </div>
+          </a>
+        </div>
+      </template>
 
       <div v-if="drawerOpen" class="sheet-overlay" @click.self="drawerOpen = false">
         <div class="sheet">
           <div class="sheet__title">Browse by group</div>
-          <GroupTree :nodes="store.groups" :activeId="activeGroupId" @select="selectGroup" />
+          <GroupTree :nodes="store.groups" :activeId="activeGroupId" :root="true" @select="selectGroup" />
           <div class="sheet__actions">
             <a href="#/groups" class="btn btn--ghost" @click="drawerOpen = false">Manage groups</a>
             <button class="btn btn--ghost" @click="drawerOpen = false">Close</button>
@@ -531,10 +651,10 @@ const ItemScreen = defineComponent({
 
     async function addWidget(type) {
       const defaults = {
-        NOTE:          { text: "" },
-        COUNTER:       { label: "Counter", value: 0 },
-        DATE_REMINDER: { label: "Last done", date: new Date().toISOString().slice(0, 10) },
-        LOCATION:      { label: "Last seen" },
+        NOTE:          { title: "", text: "" },
+        COUNTER:       { title: "", label: "Counter", value: 0 },
+        DATE_REMINDER: { title: "", label: "Last done", date: new Date().toISOString().slice(0, 10) },
+        LOCATION:      { title: "", label: "Last seen" },
       };
       await api.createWidget(id.value, { type, payload: defaults[type] });
       addingWidget.value = false;
@@ -945,4 +1065,6 @@ const App = defineComponent({
   `,
 });
 
-createApp(App).mount("#app");
+const vueApp = createApp(App);
+vueApp.directive("focus", { mounted: (el) => el.focus() });
+vueApp.mount("#app");
