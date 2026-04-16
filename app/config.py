@@ -9,7 +9,7 @@ DATA_DIR = Path(os.getenv("DATA_DIR", "./data")).resolve()
 IMAGES_DIR = DATA_DIR / "images"
 DB_PATH = DATA_DIR / "db.sqlite"
 
-CAPTION_MODEL = "gemini-3-flash-preview"
+CAPTION_MODEL = "gemini-3.1-flash-lite-preview"
 EMBEDDING_MODEL = "gemini-embedding-2-preview"
 
 IMAGE_MAX_DIM = 1024
