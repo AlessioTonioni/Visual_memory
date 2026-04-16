@@ -632,6 +632,10 @@ const ItemScreen = defineComponent({
     const item = ref(null);
     const loading = ref(true);
     const addingWidget = ref(false);
+    const editingItem = ref(false);
+    const draftTitle = ref("");
+    const draftGroupId = ref("");
+    const saving = ref(false);
     const id = computed(() => route.params.id);
     const breadcrumb = computed(() => item.value?.group_id ? groupPath(item.value.group_id) : "");
 
@@ -641,6 +645,27 @@ const ItemScreen = defineComponent({
         item.value = await api.item(id.value);
       } finally {
         loading.value = false;
+      }
+    }
+
+    function openEdit() {
+      draftTitle.value = item.value.title;
+      draftGroupId.value = item.value.group_id ?? "";
+      editingItem.value = true;
+    }
+
+    async function saveEdit() {
+      saving.value = true;
+      try {
+        await api.patchItem(id.value, {
+          title: draftTitle.value.trim(),
+          group_id: draftGroupId.value === "" ? null : Number(draftGroupId.value),
+        });
+        editingItem.value = false;
+        await load();
+        await store.refreshGroups();
+      } finally {
+        saving.value = false;
       }
     }
 
@@ -670,7 +695,8 @@ const ItemScreen = defineComponent({
     onMounted(load);
     watch(id, load);
 
-    return { item, loading, id, addingWidget, breadcrumb, load, removeWidget, addWidget, deleteItem };
+    return { item, loading, id, addingWidget, editingItem, draftTitle, draftGroupId, saving,
+             breadcrumb, load, openEdit, saveEdit, removeWidget, addWidget, deleteItem, store };
   },
   template: `
     <div v-if="loading" class="empty"><span class="spinner"></span> loading</div>
@@ -679,7 +705,10 @@ const ItemScreen = defineComponent({
       <img class="item-hero" :src="'/images/' + item.image_path" :alt="item.title" />
       <div class="item-head">
         <div class="item-head__breadcrumb" v-if="breadcrumb">{{ breadcrumb }}</div>
-        <div class="item-head__title">{{ item.title }}</div>
+        <div class="item-head__title-row">
+          <div class="item-head__title">{{ item.title }}</div>
+          <button class="btn btn--ghost btn--sm" @click="openEdit">Edit</button>
+        </div>
         <div class="item-head__caption" v-if="item.caption">{{ item.caption }}</div>
       </div>
 
@@ -709,6 +738,31 @@ const ItemScreen = defineComponent({
           </div>
           <div class="sheet__actions">
             <button class="btn btn--ghost" @click="addingWidget = false">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="editingItem" class="sheet-overlay" @click.self="editingItem = false">
+        <div class="sheet">
+          <div class="sheet__title">Edit item</div>
+          <div class="stack">
+            <div class="field">
+              <label>Title</label>
+              <input v-model="draftTitle" class="input" placeholder="Item title" v-focus />
+            </div>
+            <div class="field">
+              <label>Group</label>
+              <select v-model="draftGroupId" class="select">
+                <option value="">— Root (no group) —</option>
+                <option v-for="g in store.groupsFlat" :key="g.id" :value="g.id">{{ g.path }}</option>
+              </select>
+            </div>
+          </div>
+          <div class="sheet__actions">
+            <button class="btn btn--primary" :disabled="saving || !draftTitle.trim()" @click="saveEdit">
+              {{ saving ? 'Saving…' : 'Save' }}
+            </button>
+            <button class="btn btn--ghost" @click="editingItem = false">Cancel</button>
           </div>
         </div>
       </div>
