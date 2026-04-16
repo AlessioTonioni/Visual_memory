@@ -32,7 +32,7 @@ There are no automated tests. Verify by running the server and exercising the AP
 
 **Data layer** (`app/db.py`) uses stdlib `sqlite3` directly with a manual schema (`SCHEMA` string). The `get_conn()` context manager handles commit/rollback. Embeddings are stored as raw float32 BLOBs via `encode_embedding`/`decode_embedding` (numpy tobytes/frombuffer). No migrations — schema uses `CREATE TABLE IF NOT EXISTS`.
 
-**Gemini integration** (`app/gemini.py`) has two responsibilities: captioning images with `gemini-3-flash-preview` and producing multimodal embeddings with `gemini-embedding-2-preview`. The client is a lazily-initialised singleton. Index-time calls use `task_type="RETRIEVAL_DOCUMENT"`, query-time use `RETRIEVAL_QUERY`. Both image and text share the same embedding space, enabling cross-modal retrieval.
+**Gemini integration** (`app/gemini.py`) has two responsibilities: captioning images with `gemini-3.1-flash-lite-preview` and producing multimodal embeddings with `gemini-embedding-2-preview`. The client is a lazily-initialised singleton. Index-time calls use `task_type="RETRIEVAL_DOCUMENT"`, query-time use `RETRIEVAL_QUERY`. Both image and text share the same embedding space, enabling cross-modal retrieval.
 
 **Retrieval pipeline** (`app/routers/search.py` + `app/search.py`): for an image query, three signals are computed — visual embedding, auto-caption embedding (from the query image), and optionally a user text embedding. Scores are combined as a weighted average that self-normalises when signals are missing. Weights live in `config.py` (`SCORE_WEIGHTS_IMAGE` for image-only, `SCORE_WEIGHTS_COMBINED` for image+text). Search scope is resolved to a flat list of group IDs via a recursive CTE (`group_descendants`).
 
@@ -41,6 +41,14 @@ There are no automated tests. Verify by running the server and exercising the AP
 **Widget types** are an enum enforced in `app/routers/widgets.py`: `NOTE`, `COUNTER`, `DATE_REMINDER`, `LOCATION`. Each stores its state as a JSON `payload` field. To add a new type: add it to `ALLOWED_TYPES`, define defaults in `ItemScreen.addWidget()`, and add a new Vue component in `app.js` registered in `WidgetHost`.
 
 **Images** are resized to 1024px JPEG on ingest (`app/images.py`). For search queries, `resize_to_jpeg()` is used (in-memory, no disk write); for item creation, `resize_and_save()` persists to `DATA_DIR/images/`.
+
+## Deployment
+
+`deploy.sh` handles everything for both first-time and incremental deploys to `alessio@raspino.local:/home/alessio/visual-memory`. It: ensures system deps (`libopenblas0 libopenjp2-7` — required by numpy and Pillow on armv7l), rsyncs app files (excludes `.venv`, `data/`, `.env`), copies `.env` separately, creates/updates the venv, installs the systemd service, and restarts it. The backup cron entry is also re-registered on each deploy.
+
+`backup-db.sh` backs up `data/db.sqlite` to `gdrive:backups/visual-memory/` via rclone, only when the DB has changed since last backup. Runs nightly at 2am via cron.
+
+**Pi system dependencies** (one-time, handled by `deploy.sh`): `libopenblas0` (numpy 2.x), `libopenjp2-7` (Pillow). Plain `uvicorn` (no `[standard]`) is intentional — avoids compiling uvloop on armv7l where `python3-dev` is absent.
 
 ## Key config
 

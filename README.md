@@ -18,6 +18,9 @@ Open http://localhost:8080 on your phone (same LAN) or via Tailscale.
 ## Deployment (Raspberry Pi)
 
 ```bash
-sudo cp systemd/visual-memory.service /etc/systemd/system/
-sudo systemctl enable --now visual-memory
+./deploy.sh
 ```
+
+Handles first-time setup and incremental deploys: syncs files, installs system deps, sets up the venv, registers the systemd service, and restarts the app. Target: `alessio@raspino.local:/home/alessio/visual-memory`.
+
+DB is backed up nightly to Google Drive via rclone (`gdrive:backups/visual-memory/`). Cron is registered automatically by `deploy.sh`.
