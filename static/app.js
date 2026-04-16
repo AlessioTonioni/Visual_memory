@@ -40,6 +40,7 @@ const api = {
   item:        (id)       => api.json("GET",    `/api/items/${id}`),
   patchItem:   (id, b)    => api.json("PATCH",  `/api/items/${id}`, b),
   deleteItem:  (id)       => api.json("DELETE", `/api/items/${id}`),
+  deleteAllItems: ()      => api.json("DELETE", "/api/items"),
 
   async createItem({ title, group_id, image, widgets }) {
     const fd = new FormData();
@@ -500,8 +501,43 @@ function tileSizeClass(tile) {
   return '';                         // 40% square
 }
 
+const TileCard = defineComponent({
+  props: { tile: Object },
+  setup(props) {
+    const activeIdx = ref(0);
+    let timer = null;
+
+    onMounted(() => {
+      if (props.tile.thumbnails.length > 1) {
+        // stagger start so tiles don't all flip at the same time
+        const stagger = (props.tile.id * 1237) % 4000;
+        setTimeout(() => {
+          activeIdx.value = (activeIdx.value + 1) % props.tile.thumbnails.length;
+          timer = setInterval(() => {
+            activeIdx.value = (activeIdx.value + 1) % props.tile.thumbnails.length;
+          }, 4000);
+        }, stagger);
+      }
+    });
+
+    onBeforeUnmount(() => { if (timer) clearInterval(timer); });
+
+    return { activeIdx };
+  },
+  template: `
+    <a class="tile" :class="[tile.sizeClass, { 'tile--item': tile.kind === 'item' }]" :href="tile.href">
+      <img v-for="(thumb, i) in tile.thumbnails" :key="i"
+           class="tile__bg" :class="{ 'tile__bg--active': i === activeIdx }"
+           :src="'/images/' + thumb" />
+      <div class="tile__overlay"></div>
+      <div class="tile__name">{{ tile.name }}</div>
+      <span v-if="tile.kind === 'group'" class="tile__count" :class="{ 'tile__count--zero': tile.count === 0 }">{{ tile.count }}</span>
+    </a>
+  `,
+});
+
 const CatalogueScreen = defineComponent({
-  components: { GroupTree },
+  components: { GroupTree, TileCard },
   setup() {
     const items = ref([]);
     const loading = ref(false);
@@ -533,10 +569,14 @@ const CatalogueScreen = defineComponent({
         const node = findGroupNode(g.id, store.groups);
         const ids = node ? subtreeIds(node) : new Set([g.id]);
         const gItems = items.value.filter(i => ids.has(i.group_id));
-        tiles.push({ kind: 'group', id: g.id, href: '#/g/' + g.id, name: g.name, count: gItems.length, thumbnail: gItems[0]?.image_path ?? null });
+        tiles.push({ kind: 'group', id: g.id, href: '#/g/' + g.id, name: g.name, count: gItems.length,
+          thumbnails: gItems.slice(0, 5).map(i => i.image_path),
+          sizeClass: tileSizeClass({ kind: 'group', id: g.id }) });
       }
       for (const item of items.value.filter(i => i.group_id === activeGroupId.value)) {
-        tiles.push({ kind: 'item', id: item.id, href: '#/item/' + item.id, name: item.title, thumbnail: item.image_path });
+        tiles.push({ kind: 'item', id: item.id, href: '#/item/' + item.id, name: item.title,
+          thumbnails: item.image_path ? [item.image_path] : [],
+          sizeClass: tileSizeClass({ kind: 'item', id: item.id }) });
       }
       return tiles;
     });
@@ -557,10 +597,17 @@ const CatalogueScreen = defineComponent({
       else navigate(`#/g/${id}`);
     }
 
+    async function eraseAll() {
+      if (!confirm("Delete ALL items? This cannot be undone.")) return;
+      await api.deleteAllItems();
+      drawerOpen.value = false;
+      await load();
+    }
+
     onMounted(load);
     watch(() => route.params.group_id, load);
 
-    return { items, loading, drawerOpen, activeGroupId, directChildren, isLeaf, breadcrumb, tileData, tileSizeClass, selectGroup, store };
+    return { items, loading, drawerOpen, activeGroupId, directChildren, isLeaf, breadcrumb, tileData, selectGroup, eraseAll, store };
   },
   template: `
     <div>
@@ -579,15 +626,7 @@ const CatalogueScreen = defineComponent({
 
       <template v-else-if="!isLeaf">
         <div class="tile-grid">
-          <a v-for="td in tileData" :key="td.kind + td.id"
-             class="tile"
-             :class="[tileSizeClass(td), { 'tile--item': td.kind === 'item' }]"
-             :href="td.href">
-            <img v-if="td.thumbnail" class="tile__bg" :src="'/images/' + td.thumbnail" />
-            <div class="tile__overlay"></div>
-            <div class="tile__name">{{ td.name }}</div>
-            <span v-if="td.kind === 'group'" class="tile__count" :class="{ 'tile__count--zero': td.count === 0 }">{{ td.count }}</span>
-          </a>
+          <TileCard v-for="td in tileData" :key="td.kind + td.id" :tile="td" />
         </div>
       </template>
 
@@ -619,6 +658,9 @@ const CatalogueScreen = defineComponent({
           <div class="sheet__actions">
             <a href="#/groups" class="btn btn--ghost" @click="drawerOpen = false">Manage groups</a>
             <button class="btn btn--ghost" @click="drawerOpen = false">Close</button>
+          </div>
+          <div style="margin-top: var(--s-4); border-top: 1px solid var(--rule); padding-top: var(--s-4)">
+            <button class="btn btn--block btn--danger" @click="eraseAll">Erase all items</button>
           </div>
         </div>
       </div>

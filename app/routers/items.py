@@ -142,6 +142,16 @@ def update_item(item_id: int, body: ItemPatch):
         return _fetch_item(conn, item_id)
 
 
+@router.delete("", status_code=204)
+def delete_all_items():
+    with get_conn() as conn:
+        rows = conn.execute("SELECT image_path FROM items").fetchall()
+        for row in rows:
+            images.delete_image(row["image_path"])
+        conn.execute("DELETE FROM items")
+    return None
+
+
 @router.delete("/{item_id}", status_code=204)
 def delete_item(item_id: int):
     with get_conn() as conn:
