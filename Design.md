@@ -115,11 +115,11 @@ At this scale (< 200 items) a brute-force numpy dot product is instant — no ve
 | Layer | Choice | Rationale |
 |---|---|---|
 | Backend | Python + FastAPI | Lightweight, async, Raspberry Pi friendly |
-| Frontend | Vue 3 (CDN, no build step) + Tailwind (CDN) | Mobile-first, zero build toolchain |
-| Storage | SQLite (via SQLModel/SQLAlchemy) | Single file, no server, perfect for Pi |
+| Frontend | Vue 3 (CDN ESM, no build step) + custom CSS | Mobile-first, zero build toolchain |
+| Storage | SQLite (stdlib `sqlite3`, no ORM) | Single file, no server, perfect for Pi |
 | Images | Local filesystem (`/data/images/`) — resized on ingest | Simple, no object store; full-res originals discarded |
 | Embeddings | Stored as numpy blobs in SQLite | Trivial at this scale |
-| AI — captioning | `gemini-3-flash-preview` | Multimodal understanding, subject-biased caption generation |
+| AI — captioning | `gemini-3.1-flash-lite-preview` | Multimodal understanding, subject-biased caption generation |
 | AI — embedding | `gemini-embedding-2-preview` | Shared image+text embedding space, `RETRIEVAL_DOCUMENT` at index time, `RETRIEVAL_QUERY` at search time |
 
 ---
