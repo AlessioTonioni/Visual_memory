@@ -510,12 +510,12 @@ const TileCard = defineComponent({
     onMounted(() => {
       if (props.tile.thumbnails.length > 1) {
         // stagger start so tiles don't all flip at the same time
-        const stagger = (props.tile.id * 1237) % 4000;
+        const stagger = (props.tile.id * 1237) % 10000;
         setTimeout(() => {
           activeIdx.value = (activeIdx.value + 1) % props.tile.thumbnails.length;
           timer = setInterval(() => {
             activeIdx.value = (activeIdx.value + 1) % props.tile.thumbnails.length;
-          }, 4000);
+          }, 10000);
         }, stagger);
       }
     });
@@ -549,8 +549,6 @@ const CatalogueScreen = defineComponent({
       const node = findGroupNode(activeGroupId.value, store.groups);
       return node?.children ?? [];
     });
-
-    const isLeaf = computed(() => directChildren.value.length === 0);
 
     const breadcrumb = computed(() => {
       const crumbs = [];
@@ -607,7 +605,7 @@ const CatalogueScreen = defineComponent({
     onMounted(load);
     watch(() => route.params.group_id, load);
 
-    return { items, loading, drawerOpen, activeGroupId, directChildren, isLeaf, breadcrumb, tileData, selectGroup, eraseAll, store };
+    return { items, loading, drawerOpen, activeGroupId, directChildren, breadcrumb, tileData, selectGroup, eraseAll, store };
   },
   template: `
     <div>
@@ -624,30 +622,19 @@ const CatalogueScreen = defineComponent({
 
       <div v-if="loading" class="empty"><span class="spinner"></span> loading</div>
 
-      <template v-else-if="!isLeaf">
+      <template v-else-if="tileData.length > 0">
         <div class="tile-grid">
           <TileCard v-for="td in tileData" :key="td.kind + td.id" :tile="td" />
         </div>
       </template>
 
-      <template v-else-if="items.length === 0">
+      <template v-else>
         <div class="empty">
           <div class="empty__mark">∅</div>
           <div>No items yet in this scope.</div>
           <div style="margin-top: var(--s-4)">
             <a href="#/add" class="btn btn--primary btn--chunky">Add first item</a>
           </div>
-        </div>
-      </template>
-
-      <template v-else>
-        <div class="catalogue">
-          <a v-for="item in items" :key="item.id" class="card" :href="'#/item/' + item.id">
-            <img class="card__img" :src="'/images/' + item.image_path" :alt="item.title" />
-            <div class="card__meta">
-              <div class="card__title">{{ item.title }}</div>
-            </div>
-          </a>
         </div>
       </template>
 
@@ -1037,8 +1024,30 @@ const SearchScreen = defineComponent({
   `,
 });
 
+const GroupManageTree = defineComponent({
+  name: "GroupManageTree",
+  props: { nodes: Array },
+  emits: ["remove"],
+  template: `
+    <div>
+      <template v-for="node in nodes" :key="node.id">
+        <div class="group-tree__node" style="justify-content: space-between; padding-right: var(--s-3)">
+          <div style="display:flex; align-items:center; gap: var(--s-2)">
+            <span class="group-tree__toggle">{{ node.children && node.children.length ? '+' : '·' }}</span>
+            <span style="font-size:13px">{{ node.name }}</span>
+          </div>
+          <button class="btn btn--ghost" style="padding: 2px 10px; font-size:11px" @click="$emit('remove', node.id)">Delete</button>
+        </div>
+        <div class="group-tree__children" v-if="node.children && node.children.length">
+          <GroupManageTree :nodes="node.children" @remove="(id) => $emit('remove', id)" />
+        </div>
+      </template>
+    </div>
+  `,
+});
+
 const GroupsScreen = defineComponent({
-  components: { GroupTree },
+  components: { GroupTree, GroupManageTree },
   setup() {
     const newName = ref("");
     const parentId = ref("");
@@ -1090,15 +1099,9 @@ const GroupsScreen = defineComponent({
       </div>
 
       <h3 style="margin-bottom: var(--s-3)">Existing groups</h3>
-      <div v-if="store.groupsFlat.length === 0" class="empty">No groups yet.</div>
-      <div v-else class="stack" style="gap: var(--s-1)">
-        <div v-for="g in store.groupsFlat" :key="g.id" class="row row--between" style="padding: var(--s-3) 0; border-bottom: 1px solid var(--rule)">
-          <div>
-            <div class="label">depth {{ g.depth }}</div>
-            <div class="mono" style="font-size: 13px">{{ g.path }}</div>
-          </div>
-          <button class="btn btn--ghost" @click="remove(g.id)">Delete</button>
-        </div>
+      <div v-if="store.groups.length === 0" class="empty">No groups yet.</div>
+      <div v-else class="group-tree" style="border: 1px solid var(--rule)">
+        <GroupManageTree :nodes="store.groups" @remove="remove" />
       </div>
     </div>
   `,
