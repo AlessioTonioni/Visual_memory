@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # deploy.sh — push local changes to the Pi and restart the service.
-# Usage: ./deploy.sh
+# Usage: ./deploy.sh [user@host] [remote_dir]
 # Works for both first-time setup and subsequent deploys.
 
 set -euo pipefail
 
-PI="alessio@raspino.local"
-REMOTE_DIR="/home/alessio/visual-memory"
+PI="${1:-alessio@raspino.local}"
+REMOTE_DIR="${2:-/home/alessio/visual-memory}"
 SERVICE="visual-memory"
 
 echo "==> Ensuring $REMOTE_DIR exists on Pi..."
@@ -66,4 +66,4 @@ echo "==> Checking service status..."
 ssh "$PI" "systemctl status $SERVICE --no-pager -l"
 
 echo ""
-echo "Done. App running at http://raspino.local:8080 (or Tailscale equivalent)"
+echo "Done. App running at http://$PI:8080 (or Tailscale equivalent)"
