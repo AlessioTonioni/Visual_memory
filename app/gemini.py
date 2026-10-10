@@ -4,10 +4,14 @@ Uses the google-genai SDK to handle two tasks:
   1. Captioning an image with a subject-biased prompt (gemini-3.5-flash-lite)
   2. Producing multimodal embeddings in a shared image/text space (gemini-embedding-2)
 
+Captions go through the Interactions API (store=False, one-shot); embeddings
+stay on models.embed_content, which Interactions does not cover.
 Both tasks call the API synchronously. Calls happen on item upload and search;
 there's no background queue at this scale.
 """
 from __future__ import annotations
+
+import base64
 
 import numpy as np
 from google import genai
@@ -37,12 +41,16 @@ def _image_part(image_bytes: bytes, mime: str = "image/jpeg") -> types.Part:
     return types.Part.from_bytes(data=image_bytes, mime_type=mime)
 
 
-def generate_caption(image_bytes: bytes) -> str:
-    resp = client().models.generate_content(
+def generate_caption(image_bytes: bytes, mime: str = "image/jpeg") -> str:
+    resp = client().interactions.create(
         model=CAPTION_MODEL,
-        contents=[_image_part(image_bytes), CAPTION_PROMPT],
+        input=[
+            {"type": "image", "mime_type": mime, "data": base64.b64encode(image_bytes).decode("ascii")},
+            {"type": "text", "text": CAPTION_PROMPT},
+        ],
+        store=False,
     )
-    return (resp.text or "").strip()
+    return (resp.output_text or "").strip()
 
 
 def _embed(contents, task_type: str) -> np.ndarray:
