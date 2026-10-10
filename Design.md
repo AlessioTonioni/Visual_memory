@@ -119,8 +119,8 @@ At this scale (< 200 items) a brute-force numpy dot product is instant — no ve
 | Storage | SQLite (stdlib `sqlite3`, no ORM) | Single file, no server, perfect for Pi |
 | Images | Local filesystem (`/data/images/`) — resized on ingest | Simple, no object store; full-res originals discarded |
 | Embeddings | Stored as numpy blobs in SQLite | Trivial at this scale |
-| AI — captioning | `gemini-3.1-flash-lite-preview` | Multimodal understanding, subject-biased caption generation |
-| AI — embedding | `gemini-embedding-2-preview` | Shared image+text embedding space, `RETRIEVAL_DOCUMENT` at index time, `RETRIEVAL_QUERY` at search time |
+| AI — captioning | `gemini-3.5-flash-lite` | Multimodal understanding, subject-biased caption generation |
+| AI — embedding | `gemini-embedding-2` | Shared image+text embedding space, `RETRIEVAL_DOCUMENT` at index time, `RETRIEVAL_QUERY` at search time |
 
 ---
 

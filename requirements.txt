@@ -3,5 +3,5 @@ uvicorn==0.32.*
 python-multipart==0.0.*
 pillow==11.*
 numpy==2.*
-google-genai==0.3.*
+google-genai==2.*
 python-dotenv==1.*

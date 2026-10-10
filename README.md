@@ -43,4 +43,4 @@ DB is backed up nightly to Google Drive via rclone (`gdrive:backups/visual-memor
 | Backend | Python + FastAPI, single uvicorn worker |
 | Frontend | Vue 3 via CDN ESM (no build step), custom CSS |
 | Storage | SQLite (stdlib `sqlite3`), images on filesystem |
-| AI | Gemini (`gemini-3.1-flash-lite-preview` for captions, `gemini-embedding-2-preview` for embeddings) |
+| AI | Gemini (`gemini-3.5-flash-lite` for captions, `gemini-embedding-2` for embeddings) |

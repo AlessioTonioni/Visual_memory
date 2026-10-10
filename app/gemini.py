@@ -1,8 +1,8 @@
 """Gemini API wrapper.
 
 Uses the google-genai SDK to handle two tasks:
-  1. Captioning an image with a subject-biased prompt (gemini-3-flash-preview)
-  2. Producing multimodal embeddings in a shared image/text space (gemini-embedding-2-preview)
+  1. Captioning an image with a subject-biased prompt (gemini-3.5-flash-lite)
+  2. Producing multimodal embeddings in a shared image/text space (gemini-embedding-2)
 
 Both tasks call the API synchronously. Calls happen on item upload and search;
 there's no background queue at this scale.
