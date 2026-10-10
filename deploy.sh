@@ -9,6 +9,13 @@ PI="${1:-alessio@raspino.local}"
 REMOTE_DIR="${2:-/home/alessio/visual-memory}"
 SERVICE="visual-memory"
 
+# The working tree is rsynced as-is, so uncommitted edits would go live.
+if [ -n "$(git -C "$(dirname "$0")" status --porcelain --untracked-files=no)" ] && [ "${ALLOW_DIRTY:-0}" != "1" ]; then
+  echo "!! Uncommitted changes in tracked files — commit them first, or rerun with ALLOW_DIRTY=1:"
+  git -C "$(dirname "$0")" status --short --untracked-files=no
+  exit 1
+fi
+
 echo "==> Ensuring $REMOTE_DIR exists on Pi..."
 ssh "$PI" "mkdir -p $REMOTE_DIR"
 
@@ -22,6 +29,10 @@ rsync -avz --delete \
   --exclude '.env' \
   --exclude '.env.local' \
   --exclude 'deploy.sh' \
+  --exclude 'deploy_to_pi.sh' \
+  --exclude '.claude' \
+  --exclude 'backup.log' \
+  --exclude '.last_backup' \
   ./ "$PI:$REMOTE_DIR/"
 
 echo "==> Copying .env..."
